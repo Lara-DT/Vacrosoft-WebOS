@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vacrosoft WebOS</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;700&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0a0a;
+      --surface:   #111111;
+      --panel:     #1a1a1a;
+      --border:    #2e2e2e;
+      --mid:       #444444;
+      --muted:     #888888;
+      --text:      #e0e0e0;
+      --bright:    #ffffff;
+      --accent:    #c8c8c8;
+      --hover:     #252525;
+      --active:    #333333;
+      --shadow:    rgba(0,0,0,.8);
+      --font-mono: 'IBM Plex Mono', monospace;
+      --font-sans: 'IBM Plex Sans', sans-serif;
+      --bar-h:     40px;
+      --radius:    4px;
+    }
+
+    /* ── GLOBAL ── */
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      user-select: none;
+    }
+
+    /* ── DESKTOP ── */
+    #desktop {
+      position: fixed;
+      inset: 0 0 var(--bar-h) 0;
+      background:
+        repeating-linear-gradient(0deg,   transparent, transparent 39px, var(--border) 39px, var(--border) 40px),
+        repeating-linear-gradient(90deg,  transparent, transparent 39px, var(--border) 39px, var(--border) 40px);
+      background-size: 40px 40px;
+      background-color: var(--bg);
+      overflow: hidden;
+    }
+
+    /* subtle vignette */
+    #desktop::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,.55) 100%);
+      pointer-events: none;
+    }
+
+    /* ── DESKTOP ICONS ── */
+    .desktop-icons {
+      position: absolute;
+      top: 18px; left: 18px;
+      display: flex; flex-direction: column; gap: 6px;
+      z-index: 1;
+    }
+
+    .desktop-icon {
+      display: flex; flex-direction: column; align-items: center;
+      width: 72px; padding: 8px 4px;
+      cursor: pointer;
+      border-radius: var(--radius);
+      border: 1px solid transparent;
+      transition: background .15s, border-color .15s;
+    }
+    .desktop-icon:hover  { background: rgba(255,255,255,.06); border-color: var(--border); }
+    .desktop-icon.active { background: rgba(255,255,255,.12); border-color: var(--mid); }
+
+    .desktop-icon .icon-img {
+      width: 40px; height: 40px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 5px;
+    }
+    .desktop-icon span {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent);
+      text-align: center;
+      line-height: 1.3;
+      text-shadow: 0 1px 4px #000;
+    }
+
+    /* ── CONTEXT MENU ── */
+    #context-menu {
+      display: none;
+      position: fixed;
+      z-index: 9999;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      min-width: 160px;
+      box-shadow: 0 8px 24px var(--shadow);
+      overflow: hidden;
+    }
+    #context-menu.visible { display: block; }
+
+    .ctx-item {
+      padding: 7px 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text);
+      cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+      transition: background .1s;
+    }
+    .ctx-item:hover { background: var(--hover); }
+    .ctx-separator { height: 1px; background: var(--border); margin: 3px 0; }
+
+    /* ── CLOCK (desktop) ── */
+    #desktop-clock {
+      position: absolute;
+      right: 22px; top: 18px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--muted);
+      z-index: 1;
+      letter-spacing: .05em;
+    }
+    #desktop-clock .big { font-size: 28px; color: var(--accent); font-weight: 300; line-height: 1; }
+
+    /* ── WINDOW ── */
+    .window {
+      position: absolute;
+      min-width: 280px; min-height: 160px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 12px 40px var(--shadow);
+      display: flex; flex-direction: column;
+      overflow: hidden;
+      z-index: 100;
+      transition: box-shadow .15s;
+    }
+    .window.focused { border-color: var(--mid); box-shadow: 0 16px 56px var(--shadow); z-index: 200; }
+
+    .window-titlebar {
+      display: flex; align-items: center;
+      padding: 0 10px;
+      height: 32px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      cursor: move;
+      flex-shrink: 0;
+      gap: 8px;
+    }
+    .window-controls { display: flex; gap: 6px; }
+
+    .win-btn {
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      border: none; cursor: pointer;
+      flex-shrink: 0;
+      transition: filter .15s;
+    }
+    .win-btn:hover { filter: brightness(1.4); }
+    .win-btn.close   { background: red; }
+    .win-btn.minimize{ background: green; }
+    .win-btn.maximize{ background: yellow; }
+
+    .window-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      flex: 1;
+      letter-spacing: .04em;
+    }
+    .window-body {
+      flex: 1;
+      overflow: auto;
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .window-resize {
+      position: absolute; bottom: 0; right: 0;
+      width: 14px; height: 14px;
+      cursor: se-resize;
+      display: flex; align-items: flex-end; justify-content: flex-end;
+      padding: 2px;
+      color: var(--border);
+      font-size: 10px;
+    }
+
+    /* ── TASKBAR ── */
+    #taskbar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: var(--bar-h);
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      display: flex; align-items: center;
+      padding: 0 8px;
+      gap: 4px;
+      z-index: 1000;
+    }
+
+    /* start button */
+    #start-btn {
+      display: flex; align-items: center; gap: 7px;
+      padding: 0 12px;
+      height: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--bright);
+      letter-spacing: .06em;
+      transition: background .15s, border-color .15s;
+    }
+    #start-btn:hover  { background: var(--hover); border-color: var(--mid); }
+    #start-btn.open   { background: var(--active); border-color: var(--mid); }
+    #start-btn .logo  { font-size: 14px; }
+
+    /* separator */
+    .bar-sep {
+      width: 1px; height: 20px;
+      background: var(--border);
+      margin: 0 4px;
+      flex-shrink: 0;
+    }
+
+    /* taskbar app buttons */
+    .task-btn {
+      display: flex; align-items: center; gap: 6px;
+      padding: 0 10px;
+      height: 28px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--muted);
+      transition: background .12s, border-color .12s, color .12s;
+      max-width: 130px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .task-btn:hover  { background: var(--hover); border-color: var(--border); color: var(--text); }
+    .task-btn.active { background: var(--active); border-color: var(--mid);    color: var(--bright); }
+    .task-btn .dot   {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--muted); flex-shrink: 0;
+      transition: background .12s;
+    }
+    .task-btn.active .dot { background: var(--bright); }
+
+    /* system tray */
+    #tray {
+      margin-left: auto;
+      display: flex; align-items: center; gap: 2px;
+    }
+
+    .tray-btn {
+      display: flex; align-items: center; justify-content: center;
+      width: 30px; height: 28px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-size: 14px;
+      transition: background .12s, border-color .12s;
+    }
+    .tray-btn:hover { background: var(--hover); border-color: var(--border); }
+
+    #tray-clock {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      padding: 0 10px;
+      border-left: 1px solid var(--border);
+      height: 28px;
+      display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
+      line-height: 1.2;
+    }
+    #tray-clock .t-time { color: var(--text); }
+    #tray-clock .t-date { font-size: 9px; color: var(--muted); }
+
+    /* ── START MENU ── */
+    #start-menu {
+      display: none;
+      position: fixed;
+      bottom: calc(var(--bar-h) + 6px);
+      left: 8px;
+      width: 300px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 -8px 32px var(--shadow);
+      z-index: 999;
+      overflow: hidden;
+      flex-direction: column;
+    }
+    #start-menu.visible { display: flex; }
+
+    .start-header {
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+    }
+    .start-header .user { font-size: 13px; color: var(--bright); font-weight: 500; }
+    .start-header .sub  { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+    .start-search {
+      margin: 10px 12px;
+      display: flex; align-items: center; gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0 10px;
+      height: 30px;
+    }
+    .start-search input {
+      flex: 1; background: transparent; border: none; outline: none;
+      font-family: var(--font-mono); font-size: 11px;
+      color: var(--text);
+    }
+    .start-search input::placeholder { color: var(--muted); }
+    .start-search span { color: var(--muted); font-size: 12px; }
+
+    .start-apps {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 4px; padding: 6px 10px 12px;
+    }
+    .start-app {
+      display: flex; align-items: center; gap: 8px;
+      padding: 7px 10px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-family: var(--font-mono); font-size: 10px; color: var(--text);
+      transition: background .12s;
+    }
+    .start-app:hover { background: var(--hover); }
+    .start-app .icon { font-size: 16px; }
+
+    .start-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 12px;
+      border-top: 1px solid var(--border);
+    }
+    .start-power-btn {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 10px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+      transition: background .12s, color .12s;
+    }
+    .start-power-btn:hover { background: var(--hover); color: var(--text); }
+
+    /* ── NOTIFICATION TOAST ── */
+    #toast-container {
+      position: fixed;
+      top: 14px; right: 14px;
+      display: flex; flex-direction: column; gap: 8px;
+      z-index: 9998;
+    }
+    .toast {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      min-width: 220px; max-width: 300px;
+      font-family: var(--font-mono); font-size: 11px; color: var(--text);
+      box-shadow: 0 4px 20px var(--shadow);
+      animation: slideIn .2s ease;
+      display: flex; gap: 10px; align-items: flex-start;
+    }
+    .toast .t-icon { font-size: 16px; }
+    .toast .t-body .t-title { font-size: 11px; color: var(--bright); margin-bottom: 2px; }
+    .toast .t-body .t-msg   { font-size: 10px; color: var(--muted); }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+
+    /* ── SCROLLBAR ── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--mid); }
+  
+/* --- Vacrosoft additions --- */
+.login-screen{
+ position:fixed;inset:0;background:#050505;z-index:99999;
+ display:flex;align-items:center;justify-content:center;
+}
+.login-box{
+ background:#111;padding:30px;border:1px solid #333;border-radius:10px;
+ width:320px;font-family:var(--font-mono);box-shadow:0 0 30px rgba(0,0,0,.7);
+}
+.login-box h1{margin-bottom:8px;color:#fff;}
+.login-box input{
+ width:100%;margin:8px 0;padding:10px;background:#1a1a1a;color:#eee;
+ border:1px solid #333;border-radius:4px;
+}
+.login-box button{
+ width:100%;padding:10px;background:#2a2a2a;color:#fff;border:none;
+ border-radius:4px;cursor:pointer;
+}
+.table-grid td{
+ border:1px solid #444;padding:6px;min-width:70px;
+}
+.table-grid input{
+ width:100%;background:#111;color:#fff;border:none;padding:4px;
+}
+.health-card{
+ padding:10px;border:1px solid #333;margin-bottom:8px;border-radius:6px;
+}
+
+</style>
+</head>
+<body>
+  <!-- VIDEO DE ARRANQUE -->
+
+<div id="boot-video-screen" style="
+position:fixed;
+inset:0;
+background:black;
+z-index:100000;
+display:flex;
+align-items:center;
+justify-content:center;
+">
+  <video id="boot-video" autoplay muted playsinline
+  style="width:100%;height:100%;object-fit:cover;">
+    <source src= "WhatsAppVideo2026-05-28at12.20.20PM-ezgif.com-video-to-gif-converter.mp4" type="video/mp4">
+  </video>
+</div>
+
+<div class="login-screen" id="login-screen">
+  <div class="login-box">
+    <h1>Vacrosoft</h1>
+    <div style="color:#888;margin-bottom:12px;">Inicio de sesión simulado</div>
+    <input type="text" id="login-user" placeholder="Usuario">
+    <input type="password" id="login-pass" placeholder="Contraseña">
+    <button onclick="loginWebOS()">Ingresar</button>
+    <div style="margin-top:10px;color:#777;font-size:11px;">
+      Usuario: admin<br>Contraseña: 1234
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════ DESKTOP ══════════ -->
+<div id="desktop" oncontextmenu="showContextMenu(event)">
+
+  <div id="desktop-clock">
+    <div class="big" id="dc-time">--:--</div>
+    <div id="dc-date" style="font-size:10px;color:var(--muted);margin-top:2px;text-align:right;letter-spacing:.04em"></div>
+  </div>
+
+  <div class="desktop-icons">
+    <div class="desktop-icon" ondblclick="openApp('terminal')" onclick="selectIcon(this)">
+      <div class="icon-img">⬛</div>
+      <span>Terminal</span>
+    </div>
+    <div class="desktop-icon" ondblclick="openApp('files')" onclick="selectIcon(this)">
+      <div class="icon-img">📁</div>
+      <span>Archivos</span>
+    </div>
+    <div class="desktop-icon" ondblclick="openApp('browser')" onclick="selectIcon(this)">
+      <div class="icon-img">🌐</div>
+      <span>Navegador</span>
+    </div>
+    <div class="desktop-icon" ondblclick="openApp('settings')" onclick="selectIcon(this)">
+      <div class="icon-img">⚙️</div>
+      <span>Config.</span>
+    </div>
+    <div class="desktop-icon" ondblclick="openApp('notepad')" onclick="selectIcon(this)">
+      <div class="icon-img">📝</div>
+      <span>Notas</span>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ TASKBAR ══════════ -->
+<div id="taskbar">
+  <button id="start-btn" onclick="toggleStartMenu()">
+    <span class="logo">◈</span> INICIO
+  </button>
+
+  <div class="bar-sep"></div>
+
+  <!-- Botones de ventanas abiertas (se generan dinámicamente) -->
+  <div id="task-buttons" style="display:flex;gap:4px;align-items:center;flex:1;overflow:hidden;"></div>
+
+  <!-- Bandeja del sistema -->
+  <div id="tray">
+    <button class="tray-btn" title="Red" onclick="notify('🌐','Red','Conectado a WebOS-NET')">🌐</button>
+    <button class="tray-btn" title="Sonido" onclick="notify('🔊','Sonido','Volumen al 80%')">🔊</button>
+    <button class="tray-btn" title="Batería" onclick="notify('🔋','Batería','100% — Conectado')">🔋</button>
+    <div id="tray-clock">
+      <span class="t-time" id="tc-time">--:--</span>
+      <span class="t-date" id="tc-date">---</span>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ MENÚ INICIO ══════════ -->
+<div id="start-menu">
+  <div class="start-header">
+    <div class="user">👤 Usuario</div>
+    <div class="sub">Vacrosoft WebOS v2.0</div>
+  </div>
+  <div class="start-search">
+    <span>🔍</span>
+    <input type="text" placeholder="Buscar aplicación..." id="start-search-input" oninput="filterApps()" />
+  </div>
+  <div class="start-apps" id="start-apps-grid">
+    <!-- generado dinámicamente -->
+  </div>
+  <div class="start-footer">
+    <button class="start-power-btn" onclick="notify('⚡','Sistema','Apagando WebOS…')">⏻ Apagar</button>
+    <button class="start-power-btn" onclick="notify('🔄','Sistema','Reiniciando…')">↺ Reiniciar</button>
+  </div>
+</div>
+
+<!-- ══════════ MENÚ CONTEXTUAL ══════════ -->
+<div id="context-menu">
+  <div class="ctx-item" onclick="changeWallpaper()">🖼️ Cambiar fondo</div>
+  <div class="ctx-item" onclick="ctxHide()">📐 Ordenar iconos</div>
+  <div class="ctx-separator"></div>
+  <div class="ctx-item" onclick="openApp('terminal');ctxHide()">⬛ Abrir terminal</div>
+  <div class="ctx-item" onclick="openApp('settings');ctxHide()">⚙️ Configuración</div>
+  <div class="ctx-separator"></div>
+  <div class="ctx-item" onclick="ctxHide()">ℹ️ Acerca de WebOS</div>
+</div>
+
+<!-- ══════════ CONTENEDOR DE TOASTS ══════════ -->
+<div id="toast-container"></div>
+
+<script>
+
+const wallpapers = [
+  "linear-gradient(135deg, #0a0a0a, #1a1a1a)",
+  "linear-gradient(135deg, #001f3f, #0074D9)",
+  "linear-gradient(135deg, #3D9970, #2ECC40)",
+  "linear-gradient(135deg, #85144b, #F012BE)",
+  "linear-gradient(135deg, #111111, #444444)"
+];
+
+function changeWallpaper() {
+  const desktop = document.getElementById("desktop");
+
+  let menu = `
+    <div id="wallpaper-menu" style="
+      position:fixed;
+      top:50%;
+      left:50%;
+      transform:translate(-50%,-50%);
+      background:#111;
+      border:1px solid #333;
+      padding:20px;
+      border-radius:8px;
+      z-index:99999;
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      max-width:400px;
+    ">
+  `;
+
+  wallpapers.forEach((wall, index) => {
+    menu += `
+      <div onclick="setWallpaper(${index})"
+      style="
+        width:80px;
+        height:80px;
+        border-radius:6px;
+        cursor:pointer;
+        border:2px solid #444;
+        background:${wall};
+      "></div>
+    `;
+  });
+
+  menu += `
+    <button onclick="closeWallpaperMenu()"
+    style="
+      width:100%;
+      margin-top:10px;
+      padding:8px;
+      background:#222;
+      color:white;
+      border:none;
+      cursor:pointer;
+    ">
+      Cerrar
+    </button>
+    </div>
+  `;
+
+  document.body.insertAdjacentHTML("beforeend", menu);
+}
+
+function setWallpaper(index) {
+  document.getElementById("desktop").style.background = wallpapers[index];
+
+  localStorage.setItem("vacrosoftWallpaper", wallpapers[index]);
+
+  closeWallpaperMenu();
+}
+
+function closeWallpaperMenu() {
+  const menu = document.getElementById("wallpaper-menu");
+  if(menu) menu.remove();
+}
+
+window.addEventListener("load", () => {
+  const saved = localStorage.getItem("vacrosoftWallpaper");
+
+  if(saved) {
+    document.getElementById("desktop").style.background = saved;
+  }
+});
+
+/* ═══════════════════════════════════
+   CONFIGURACIÓN DE APLICACIONES
+═══════════════════════════════════ */
+
+const APPS = {
+  mypc: {
+    icon:'💻', title:'Mi PC',
+    w:520,h:420,
+    content:()=>`
+      <h3 style="margin-bottom:10px;">Información del hardware</h3>
+      <div>CPU: ${navigator.hardwareConcurrency || 'Desconocido'} núcleos</div>
+      <div>RAM estimada: ${navigator.deviceMemory || 'No disponible'} GB</div>
+      <div>Plataforma: ${navigator.platform}</div>
+      <div>User Agent: ${navigator.userAgent}</div>
+      <hr style="margin:10px 0;border-color:#333;">
+      <h4>Dispositivos detectados</h4>
+      <div>⌨️ Teclado</div>
+      <div>🖱️ Mouse</div>
+      <div>🖥️ Monitor</div>
+      <div>🎤 Audio</div>
+      <div>📷 Cámara (si el navegador permite acceso)</div>
+      <div style="margin-top:10px;">Almacenamiento simulado: 512 GB SSD</div>
+    `
+  },
+  printers:{
+    icon:'🖨️', title:'Impresoras',
+    w:520,h:360,
+    content:()=>`
+      <h3>Administración de impresoras</h3>
+      <div>🖨️ HP DeskJet - Conectada</div>
+      <div>🖨️ Epson EcoTank - Desconectada</div>
+      <div style="margin-top:12px;">
+        <button onclick="alert('Impresora agregada (simulado)')">Agregar impresora</button>
+      </div>
+      <h4 style="margin-top:14px;">Cola de impresión</h4>
+      <ul>
+        <li>Trabajo #01 - Documento.txt</li>
+        <li>Trabajo #02 - Informe.pdf</li>
+      </ul>
+    `
+  },
+  writer:{
+    icon:'📄', title:'Procesador de Texto',
+    w:620,h:420,
+    content:()=>`
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <select onchange="document.getElementById('writer-area').style.fontFamily=this.value">
+          <option>Arial</option>
+          <option>Courier New</option>
+          <option>Verdana</option>
+        </select>
+        <button onclick="localStorage.setItem('vacrosoftDoc',document.getElementById('writer-area').value)">Guardar</button>
+        <button onclick="window.print()">Imprimir</button>
+      </div>
+      <textarea id="writer-area" style="width:100%;height:320px;background:#111;color:#fff;">${localStorage.getItem('vacrosoftDoc') || ''}</textarea>
+    `
+  },
+  spreadsheet:{
+    icon:'📊', title:'Planilla de cálculo',
+    w:640,h:420,
+    content:()=>`
+      <table class="table-grid">
+        <tr><td><input value="10"></td><td><input value="20"></td><td><input value="30"></td></tr>
+        <tr><td><input value="5"></td><td><input value="15"></td><td><input value="25"></td></tr>
+        <tr><td><input placeholder="=SUMA"></td><td><input></td><td><input></td></tr>
+      </table>
+      <div style="margin-top:10px;">
+        Operaciones básicas simuladas: suma, resta, multiplicación y división.
+      </div>
+    `
+  },
+  network:{
+    icon:'📡', title:'Centro de Redes',
+    w:560,h:400,
+    content:()=>`
+      <h3>Conexiones</h3>
+      <div>📶 WiFi: Conectado a Vacrosoft-NET</div>
+      <div>🔌 Ethernet: Disponible</div>
+      <div>⚡ Velocidad: 300 Mbps</div>
+      <div>🌍 IP simulada: 192.168.0.10</div>
+      <hr style="margin:10px 0;border-color:#333;">
+      <h4>Tipos de red</h4>
+      <div><b>LAN:</b> Red de área local.</div>
+      <div><b>MAN:</b> Red metropolitana.</div>
+      <div><b>WAN:</b> Red extensa/global.</div>
+      <div><b>PAN:</b> Red personal.</div>
+    `
+  },
+  health:{
+    icon:'🪑', title:'Salud y ergonomía',
+    w:520,h:420,
+    content:()=>`
+      <div class="health-card">🪑 Mantén una postura correcta.</div>
+      <div class="health-card">👀 Descansa la vista cada 20 minutos.</div>
+      <div class="health-card">📏 Mantén buena distancia del monitor.</div>
+      <div class="health-card">⬆️ Ajusta silla y escritorio.</div>
+      <div class="health-card">⚠️ El mal uso del PC puede causar lesiones.</div>
+    `
+  },
+
+  terminal: {
+    icon: '⬛', title: 'Terminal',
+    w: 500, h: 320,
+    content: () => `
+      <div style="color:#888;font-size:11px;margin-bottom:8px;">WebOS Terminal v1.0 — escribe <b style="color:#ccc">help</b></div>
+      <div id="term-output" style="min-height:80px;color:#aaa;font-size:11px;line-height:1.8;"></div>
+      <div style="display:flex;align-items:center;gap:6px;margin-top:8px;border-top:1px solid #2e2e2e;padding-top:8px;">
+        <span style="color:#666">$&gt;</span>
+        <input id="term-input" type="text" autocomplete="off" spellcheck="false"
+          style="flex:1;background:transparent;border:none;outline:none;font-family:var(--font-mono);font-size:12px;color:#e0e0e0;"
+          placeholder="comando..." onkeydown="termCmd(event)">
+      </div>`
+  },
+  files: {
+    icon: '📁', title: 'Explorador de Archivos',
+    w: 460, h: 300,
+    content: () => `
+      <div style="font-size:11px;color:#888;margin-bottom:10px;font-family:var(--font-mono)">/ — Raíz del sistema</div>
+      ${['🗂️ Documentos','🖼️ Imágenes','🎵 Música','📦 Aplicaciones','⚙️ Sistema']
+        .map(f=>`<div style="padding:6px 8px;border-radius:3px;cursor:pointer;font-size:11px;font-family:var(--font-mono);
+          transition:background .1s;" onmouseover="this.style.background='#252525'"
+          onmouseout="this.style.background='transparent'">${f}</div>`).join('')}`
+  },
+  browser: {
+    icon: '🌐', title: 'Navegador Web',
+    w: 600, h: 380,
+    content: () => `
+      <div style="display:flex;gap:6px;margin-bottom:12px;">
+        <button onclick="this.parentElement.nextElementSibling.innerText='◀ Atrás'" style="background:#1a1a1a;border:1px solid #2e2e2e;color:#888;padding:4px 10px;border-radius:3px;cursor:pointer;font-family:var(--font-mono);font-size:10px;">◀</button>
+        <button style="background:#1a1a1a;border:1px solid #2e2e2e;color:#888;padding:4px 10px;border-radius:3px;cursor:pointer;font-family:var(--font-mono);font-size:10px;">▶</button>
+        <input type="text" value="webos://inicio" style="flex:1;background:#111;border:1px solid #2e2e2e;color:#ccc;padding:4px 10px;border-radius:3px;font-family:var(--font-mono);font-size:11px;outline:none;">
+        <button style="background:#1a1a1a;border:1px solid #2e2e2e;color:#888;padding:4px 10px;border-radius:3px;cursor:pointer;font-family:var(--font-mono);font-size:10px;">↺</button>
+      </div>
+      <div style="background:#111;border:1px solid #2e2e2e;border-radius:3px;padding:20px;text-align:center;color:#555;font-size:12px;height:calc(100% - 50px);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;">
+        <div style="font-size:32px;">🌐</div>
+        <div style="font-family:var(--font-mono)">webos://inicio</div>
+        <div style="font-size:10px;color:#333">Página de inicio del sistema</div>
+      </div>`
+  },
+  settings: {
+    icon: '⚙️', title: 'Configuración',
+    w: 420, h: 300,
+    content: () => `
+      ${[['🎨','Apariencia','Temas, fuentes y colores'],['🖥️','Pantalla','Resolución y brillo'],
+         ['🔊','Sonido','Volumen y dispositivos'],['🌐','Red','WiFi y conexiones'],
+         ['🔒','Privacidad','Permisos y seguridad'],['ℹ️','Sistema','Vacrosoft WebOS v2.0 — build 2025']]
+        .map(([i,n,d])=>`<div style="display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:3px;cursor:pointer;
+          transition:background .1s;border-bottom:1px solid #1a1a1a;"
+          onmouseover="this.style.background='#1a1a1a'" onmouseout="this.style.background='transparent'">
+          <span style="font-size:18px;width:28px;text-align:center">${i}</span>
+          <div><div style="font-family:var(--font-mono);font-size:11px;color:#e0e0e0">${n}</div>
+          <div style="font-family:var(--font-mono);font-size:9px;color:#666;margin-top:1px">${d}</div></div>
+        </div>`).join('')}`
+  },
+  notepad: {
+    icon: '📝', title: 'Notas',
+    w: 380, h: 280,
+    content: () => `
+      <textarea style="width:100%;height:100%;background:transparent;border:none;outline:none;
+        font-family:var(--font-mono);font-size:12px;color:#e0e0e0;resize:none;line-height:1.7;"
+        placeholder="Escribe aquí..."></textarea>`
+  }
+};
+
+const startApps = [
+  ['terminal','⬛','Terminal'],
+  ['files','📁','Archivos'],
+  ['browser','🌐','Navegador'],
+  ['settings','⚙️','Config.'],
+  ['notepad','📝','Notas'],['mypc','💻','Mi PC'],['printers','🖨️','Impresoras'],['writer','📄','Procesador'],['spreadsheet','📊','Planilla'],['network','📡','Redes'],['health','🪑','Ergonomía'],
+];
+
+/* ═══════════════════════════════════
+   ESTADO
+═══════════════════════════════════ */
+let windowCounter = 0;
+let windows = {};     // id → { el, titleEl }
+let startOpen = false;
+
+/* ═══════════════════════════════════
+   RELOJ
+═══════════════════════════════════ */
+function updateClock() {
+  const now  = new Date();
+  const time = now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  const date = now.toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' });
+  document.getElementById('dc-time').textContent  = time;
+  document.getElementById('dc-date').textContent  = date;
+  document.getElementById('tc-time').textContent  = time;
+  document.getElementById('tc-date').textContent  = date;
+}
+updateClock();
+setInterval(updateClock, 10000);
+
+/* ═══════════════════════════════════
+   MENÚ INICIO
+═══════════════════════════════════ */
+(function buildStartMenu() {
+  const grid = document.getElementById('start-apps-grid');
+  startApps.forEach(([id, icon, name]) => {
+    const el = document.createElement('div');
+    el.className = 'start-app';
+    el.dataset.name = name.toLowerCase();
+    el.innerHTML = `<span class="icon">${icon}</span>${name}`;
+    el.onclick = () => { openApp(id); toggleStartMenu(false); };
+    grid.appendChild(el);
+  });
+})();
+
+function toggleStartMenu(force) {
+  const menu = document.getElementById('start-menu');
+  const btn  = document.getElementById('start-btn');
+  startOpen = force !== undefined ? force : !startOpen;
+  menu.classList.toggle('visible', startOpen);
+  btn.classList.toggle('open', startOpen);
+}
+
+function filterApps() {
+  const q = document.getElementById('start-search-input').value.toLowerCase();
+  document.querySelectorAll('.start-app').forEach(el => {
+    el.style.display = el.dataset.name.includes(q) ? '' : 'none';
+  });
+}
+
+/* ═══════════════════════════════════
+   VENTANAS
+═══════════════════════════════════ */
+function openApp(appId) {
+  const app = APPS[appId];
+  if (!app) return;
+  const id  = ++windowCounter;
+  const win = document.createElement('div');
+  win.className = 'window focused';
+  win.id = `win-${id}`;
+  win.style.cssText = `width:${app.w}px;height:${app.h}px;left:${80+id*28}px;top:${60+id*22}px;`;
+
+  win.innerHTML = `
+    <div class="window-titlebar" onmousedown="startDrag(event,'win-${id}')">
+      <div class="window-controls">
+        <button class="win-btn close"    onclick="closeWindow(${id})" title="Cerrar"></button>
+        <button class="win-btn minimize" onclick="minimizeWindow(${id})" title="Minimizar"></button>
+        <button class="win-btn maximize" onclick="maximizeWindow(${id})" title="Maximizar"></button>
+      </div>
+      <div class="window-title">${app.icon} ${app.title}</div>
+    </div>
+    <div class="window-body">${app.content()}</div>
+    <div class="window-resize" onmousedown="startResize(event,'win-${id}')">⊿</div>`;
+
+  win.onmousedown = () => focusWindow(id);
+  document.getElementById('desktop').appendChild(win);
+
+  windows[id] = { el: win, title: `${app.icon} ${app.title}`, minimized: false };
+  addTaskBtn(id);
+  focusWindow(id);
+  notify(app.icon, app.title, 'Aplicación abierta');
+}
+
+function focusWindow(id) {
+  Object.values(windows).forEach(w => w.el && w.el.classList.remove('focused'));
+  if (windows[id] && windows[id].el) {
+    windows[id].el.classList.add('focused');
+    document.querySelectorAll('.task-btn').forEach(b => b.classList.remove('active'));
+    const tb = document.getElementById(`tb-${id}`);
+    if (tb) tb.classList.add('active');
+  }
+}
+
+function closeWindow(id) {
+  if (!windows[id]) return;
+  windows[id].el.remove();
+  const tb = document.getElementById(`tb-${id}`);
+  if (tb) tb.remove();
+  delete windows[id];
+}
+
+function minimizeWindow(id) {
+  if (!windows[id]) return;
+  const w = windows[id];
+  w.minimized = !w.minimized;
+  w.el.style.display = w.minimized ? 'none' : 'flex';
+  const tb = document.getElementById(`tb-${id}`);
+  if (tb) tb.classList.toggle('active', !w.minimized);
+}
+
+function maximizeWindow(id) {
+  if (!windows[id]) return;
+  const el = windows[id].el;
+  const isMax = el.dataset.maximized === '1';
+  if (!isMax) {
+    el.dataset.prev = JSON.stringify({ l: el.style.left, t: el.style.top, w: el.style.width, h: el.style.height });
+    el.style.left = '0'; el.style.top = '0';
+    el.style.width = '100%';
+    el.style.height = `calc(100vh - var(--bar-h))`;
+    el.dataset.maximized = '1';
+  } else {
+    const p = JSON.parse(el.dataset.prev || '{}');
+    el.style.left = p.l; el.style.top = p.t;
+    el.style.width = p.w; el.style.height = p.h;
+    el.dataset.maximized = '0';
+  }
+}
+
+/* ── TASKBAR BUTTONS ── */
+function addTaskBtn(id) {
+  const tb = document.createElement('button');
+  tb.className = 'task-btn active';
+  tb.id = `tb-${id}`;
+  tb.innerHTML = `<span class="dot"></span>${windows[id].title}`;
+  tb.onclick = () => {
+    if (windows[id].minimized) { minimizeWindow(id); }
+    focusWindow(id);
+  };
+  document.getElementById('task-buttons').appendChild(tb);
+}
+
+/* ═══════════════════════════════════
+   DRAG & RESIZE
+═══════════════════════════════════ */
+function startDrag(e, winId) {
+  if (e.target.classList.contains('win-btn')) return;
+  const el   = document.getElementById(winId);
+  const offX = e.clientX - el.offsetLeft;
+  const offY = e.clientY - el.offsetTop;
+  const move = ev => {
+    el.style.left = (ev.clientX - offX) + 'px';
+    el.style.top  = Math.max(0, ev.clientY - offY) + 'px';
+  };
+  const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+}
+
+function startResize(e, winId) {
+  e.stopPropagation();
+  const el   = document.getElementById(winId);
+  const startX = e.clientX, startY = e.clientY;
+  const startW = el.offsetWidth, startH = el.offsetHeight;
+  const move = ev => {
+    el.style.width  = Math.max(220, startW + ev.clientX - startX) + 'px';
+    el.style.height = Math.max(120, startH + ev.clientY - startY) + 'px';
+  };
+  const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+}
+
+/* ═══════════════════════════════════
+   TERMINAL
+═══════════════════════════════════ */
+const termCmds = {
+  help:  () => 'Comandos: help, date, clear, echo [texto], whoami, ls',
+  date:  () => new Date().toString(),
+  whoami:() => 'usuario@webos',
+  ls:    () => 'Documentos/  Imágenes/  Música/  Sistema/',
+  clear: () => { document.getElementById('term-output').innerHTML = ''; return null; },
+};
+
+function termCmd(e) {
+  if (e.key !== 'Enter') return;
+  const input = e.target;
+  const raw   = input.value.trim();
+  if (!raw) return;
+  const [cmd, ...args] = raw.split(' ');
+  const out   = document.getElementById('term-output');
+  const line  = document.createElement('div');
+  line.style.cssText = 'color:#555;margin-bottom:4px;';
+  line.textContent   = `$ ${raw}`;
+  out.appendChild(line);
+
+  let result;
+  if (cmd === 'echo') { result = args.join(' '); }
+  else if (termCmds[cmd]) { result = termCmds[cmd](); }
+  else { result = `comando no encontrado: ${cmd}`; }
+
+  if (result !== null && result !== undefined) {
+    const res = document.createElement('div');
+    res.style.cssText = 'color:#aaa;margin-bottom:6px;';
+    res.textContent   = result;
+    out.appendChild(res);
+  }
+  out.scrollTop = out.scrollHeight;
+  input.value = '';
+}
+
+/* ═══════════════════════════════════
+   MENÚ CONTEXTUAL
+═══════════════════════════════════ */
+function showContextMenu(e) {
+  e.preventDefault();
+  const m = document.getElementById('context-menu');
+  m.style.left = e.clientX + 'px';
+  m.style.top  = e.clientY + 'px';
+  m.classList.add('visible');
+}
+function ctxHide() { document.getElementById('context-menu').classList.remove('visible'); }
+document.addEventListener('click', () => { ctxHide(); });
+
+/* ═══════════════════════════════════
+   NOTIFICACIONES (TOAST)
+═══════════════════════════════════ */
+function notify(icon, title, msg) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<div class="t-icon">${icon}</div><div class="t-body"><div class="t-title">${title}</div><div class="t-msg">${msg}</div></div>`;
+  document.getElementById('toast-container').appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; setTimeout(() => t.remove(), 300); }, 3000);
+}
+
+/* ═══════════════════════════════════
+   ÍCONOS ESCRITORIO
+═══════════════════════════════════ */
+function selectIcon(el) {
+  document.querySelectorAll('.desktop-icon').forEach(i => i.classList.remove('active'));
+  el.classList.add('active');
+}
+
+/* ── Cerrar menú inicio al hacer click fuera ── */
+document.addEventListener('mousedown', e => {
+  if (!document.getElementById('start-menu').contains(e.target) &&
+      !document.getElementById('start-btn').contains(e.target)) {
+    toggleStartMenu(false);
+  }
+});
+const bootVideo = document.getElementById('boot-video');
+
+if (bootVideo) {
+
+  bootVideo.onended = finishBoot;
+
+  bootVideo.onerror = finishBoot;
+
+  setTimeout(finishBoot, 10000);
+
+  function finishBoot() {
+    const screen = document.getElementById('boot-video-screen');
+
+    if(screen){
+      screen.style.display = 'none';
+    }
+  }
+}
+
+/* ── Mensaje de bienvenida ── */
+
+function loginWebOS(){
+  const u=document.getElementById('login-user').value;
+  const p=document.getElementById('login-pass').value;
+  if(u==='admin' && p==='1234'){
+    document.getElementById('login-screen').style.display='none';
+    notify('✅','Vacrosoft','Inicio de sesión exitoso');
+  } else {
+    alert('Usuario o contraseña incorrectos');
+  }
+}
+
+window.addEventListener('load', () => {
+  setTimeout(() => notify('◈','WebOS','Sistema iniciado correctamente'), 600);
+});
+</script>
+</body>
+</html>
